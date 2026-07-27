@@ -1,18 +1,22 @@
 pub mod primitives;
 use std::thread;
 
-use primitives::spinlock::SpinLock;
+use primitives::channels::one_shot_channels;
+
+use crate::primitives::channels::one_shot_channels::tin;
 
 fn main() {
-    let x = SpinLock::new(Vec::new());
     thread::scope(|s| {
-        s.spawn(|| x.lock().push(1));
-        s.spawn(|| {
-            let mut g = x.lock();
-            g.push(2);
-            g.push(2);
+        let (tx, rx) = tin();
+        let t = thread::current();
+
+        s.spawn(move || {
+            tx.put("Hello");
+            t.unpark();
         });
+        while !rx.check_available() {
+            thread::park();
+        }
+        assert_eq!(rx.pull(), "Hello");
     });
-    let g = x.lock();
-    assert!(g.as_slice() == [1, 2, 2] || g.as_slice() == [2, 2, 1]);
 }
